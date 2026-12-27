@@ -67,6 +67,31 @@ public sealed class BulkUpsertTests
     }
 
     [Fact]
+    public async Task BulkUpsertAsyncDoesNotChangeCallerMatchOn()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        using var context = new SqliteTestContext(connection);
+        context.Database.EnsureCreated();
+
+        await context.BulkInsertAsync(new[]
+        {
+            new Product { Id = 1, Sku = "A", Name = "Old", Status = ProductStatus.Active, BillingAddress = new Address { City = "Old", Street = "Old" } }
+        });
+
+        var options = new BulkOptions();
+        var upsertRows = new[]
+        {
+            new Product { Id = 1, Sku = "A", Name = "New", Status = ProductStatus.Inactive, BillingAddress = new Address { City = "New", Street = "New" } }
+        };
+        var result = await context.BulkUpsertAsync(upsertRows, options);
+
+        Assert.Null(options.MatchOn);
+        Assert.Equal(1L, result.Updated);
+        Assert.Equal("New", context.Products.Single().Name);
+    }
+
+    [Fact]
     public async Task BulkUpsertAsyncDuplicateKeyInBatchThrowsDuplicateKeyException()
     {
         using var connection = new SqliteConnection("Data Source=:memory:");
