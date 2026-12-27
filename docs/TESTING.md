@@ -1,36 +1,32 @@
 # Testing
 
-## Running
+Tests live in `tests/Library.Tests.csproj` (xUnit). They use a real SQLite database in memory with an open
+connection (`Data Source=:memory:`), never the EF in-memory provider, and they touch no network and no
+remote service.
 
-```sh
-dotnet test Library.sln                # xUnit and FsCheck tests
-dotnet run --project scripts/Check --  # every gate, as CI and the factory run it
+## What is verified
+
+| File | What it covers |
+|---|---|
+| `tests/BulkInsertTests.cs` | Bulk insert of 10,000 rows in SQLite returning `RowsAffected` 10,000; batching by `BatchSize`; a rollback leaves no rows (`a rollback leaves no rows`). |
+| `tests/BulkUpsertTests.cs` | Upsert with 3 existing and 2 new rows returning `Inserted` 2 and `Updated` 3; upsert without `MatchOn` matching on the primary key; a duplicate match key in one call throwing `DuplicateKeyException` before any statement. |
+| `tests/BulkSqlGenerationTests.cs` | `BuildSql` text for SQLite, SQL Server and PostgreSQL with a two-column key (`exact SQL text for each provider`); identifier quoting and escaping (`order`, a name containing a quote); strategy resolution from `Database.ProviderName`, including `NotSupportedException` for an unknown provider; model mapping (an enum stored as text, shadow properties, owned columns) through the SQLite round-trip. |
+| `tests/OptionsTests.cs` | `BulkOptions` validation, including `BatchSize` 0 throwing `ArgumentOutOfRangeException`. |
+| `tests/ExceptionTests.cs` | The exception types `BulkOperationException` and `DuplicateKeyException`. |
+| `tests/TestUtilities.cs` | Shared helpers used by the test classes. |
+
+SQLite runs for real. SQL Server and PostgreSQL are checked by the SQL text and the column mapping only,
+because no server is available in the test environment; the strategies compile their commands against
+`Microsoft.Data.SqlClient` and `Npgsql` types but are never connected to a live database.
+
+## Commands
+
+```
+dotnet restore Library.sln --locked-mode
+dotnet test Library.sln
+dotnet run --project scripts/Check --
 ```
 
-## Policy
-
-- Line coverage of the library (measured by coverlet) must stay at or above 80 %; the gate fails
-  below it. Files that a source generator writes (`*.g.cs`, `*.generated.cs`) do not count.
-- Tests exercise the public API. They assert every observable effect: returned values, thrown
-  exceptions (`Assert.Throws`) and their messages.
-- Property tests (FsCheck `[Property]`) state invariants such as idempotence or round trips.
-- Each bug fix starts with a failing test that reproduces it.
-- Tests are deterministic: no network, no wall clock, no dependence on test order.
-
-## Tiers
-
-- Local tier (every gate run, coverage measured here): unit and property tests, plus conformance
-  on small fixtures kept in the repository.
-- CI tier: conformance that needs an external tool or a download. Mark the test class or method
-  with `[Trait("Category", "conformance")]`; the tests gate filters the trait out
-  (`Category!=conformance`) unless `scripts/Check` runs with `FABRICA_CI=1`, while the lint gate
-  always compiles it. The CI `conformance` job sets `FABRICA_CI=1` and runs the full suite. Tools
-  are installed by the optional `ci/conformance-setup.sh` (bash, CI only; verify every download
-  against a pinned SHA-256), and tests return early with a clear message when their tool is
-  missing.
-
-## Layout
-
-Tests live in `tests/` in the namespace `Trysac.EfcoreBulkOps.Tests`, one `*Tests.cs` class per
-area. Fixtures and golden files go in `tests/fixtures/` and are copied next to the test assembly
-(read them from `AppContext.BaseDirectory`).
+The quality gates run formatting, the analyzer build (warnings are errors), Semgrep, the tests under
+coverlet with a line coverage threshold of 80 % of the library, the documentation manifest, gitleaks,
+`dotnet list package --vulnerable` and OSV-Scanner. They stop at the first failure.

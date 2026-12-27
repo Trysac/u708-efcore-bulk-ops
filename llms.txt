@@ -1,16 +1,15 @@
 # efcore-bulk-ops
 
-> Bulk insert and upsert for EF Core with SqlBulkCopy, PostgreSQL COPY and a portable SQL path, using the mapping of the model NuGet package `Trysac.EfcoreBulkOps`, namespace `Trysac.EfcoreBulkOps`, MIT
-> licensed, .NET >= 10, base class library only.
+> Bulk insert and upsert for EF Core with SqlBulkCopy, PostgreSQL COPY and a portable SQL path, using the mapping of the model. Library assembly and namespace `Trysac.EfcoreBulkOps`, MIT licensed, .NET 10 (`net10.0`), not published to a registry; installation is from the repository.
 
 ## Docs
 
-- [README](README.md): problem, install, usage example
-- [AGENTS](AGENTS.md): commands, folder map, conventions, limits
-- [Architecture](docs/ARCHITECTURE.md): shape of the library and its public API
-- [Testing](docs/TESTING.md): how to run and extend the tests
+- [README](README.md): problem, installation, usage example, public API, how to verify
+- [Architecture](docs/ARCHITECTURE.md): model mapping, provider strategies, public API
+- [Security](docs/SECURITY.md): threat model and design rules
+- [Testing](docs/TESTING.md): test files, what is verified, commands
+- [Project](docs/PROJECT.md): problem, scope, out-of-scope, known limits
 
 ## Optional
 
-- [Stack](docs/STACK.md): tools used and discarded
-- [Changelog](CHANGELOG.md): release history
+- [Stack](docs/STACK.md): language, runtime, dependencies and tooling

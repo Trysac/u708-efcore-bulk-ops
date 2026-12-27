@@ -1,25 +1,34 @@
 # Stack
 
-## Used
-
-| Tool | Why |
+| Item | Choice |
 |---|---|
-| .NET 10 (LTS) + C# 14 | `net10.0`, nullable reference types; the SDK version is pinned in `global.json`. |
-| dotnet CLI + MSBuild | The standard build; shared settings in `Directory.Build.props`, one solution `Library.sln`. |
-| dotnet format | Whitespace, code style (`.editorconfig`) and analyzer fixes; no options to argue about. |
-| .NET analyzers (`latest-recommended`) | Quality, reliability and security rules plus code style in the build, warnings as errors. |
-| xUnit + FsCheck | Example-based and property-based tests. |
-| coverlet | Line coverage of the library; the gate reads its Cobertura report. |
-| NuGet lock files | `packages.lock.json` per project, restored in locked mode: reproducible builds. |
-| Semgrep CE + OSV-Scanner | The factory's own rules; OSV advisories over the lock files. |
-| gitleaks | Secret scanning locally and in CI. |
-| GitHub Actions + Dependabot | Thin CI wrapper over the local gates; weekly dependency updates. |
+| Language | C# 14 |
+| Runtime | .NET 10 LTS (`net10.0`) |
+| Library assembly | `Trysac.EfcoreBulkOps` (`src/Library.csproj`) |
+| Tests | xUnit, `tests/Library.Tests.csproj` |
 
-## Discarded
+## Runtime dependencies
 
-| Tool | Why not |
-|---|---|
-| `AnalysisMode` All | Hundreds of style-only rules that fight generated code; `latest-recommended` keeps the rules that find bugs. |
-| StyleCop.Analyzers | `dotnet format` and `.editorconfig` cover layout without another package. |
-| Central package management | One library and one test project; each project lists its own packages. |
-| Shell scripts for gates | Not portable to Windows; the gates are a C# program in `scripts/Check/`. |
+| Package | Version | Why |
+|---|---|---|
+| `Microsoft.EntityFrameworkCore.Relational` | >= 10, < 11 | Model metadata, `ISqlGenerationHelper`, store object identifiers. |
+| `Microsoft.Data.SqlClient` | >= 7.0, < 8 | `SqlBulkCopy` and `SqlConnection` for the SQL Server strategy. |
+| `Npgsql` | >= 10, < 11 | `NpgsqlConnection` binary `COPY` for the PostgreSQL strategy. |
+
+## Development dependencies
+
+| Package | Version | Why |
+|---|---|---|
+| `Microsoft.EntityFrameworkCore.Sqlite` | >= 10, < 11 | Real in-memory SQLite database in the tests. |
+| `Microsoft.EntityFrameworkCore.SqlServer` | >= 10, < 11 | Builds the SQL Server model to check the SQL text. |
+| `Npgsql.EntityFrameworkCore.PostgreSQL` | >= 10, < 11 | Builds the PostgreSQL model to check the SQL text. |
+
+No other dependency is used. Restore runs in locked mode (`dotnet restore Library.sln --locked-mode`), so
+the resolved graph is the one recorded in the `packages.lock.json` files.
+
+## Tooling
+
+`dotnet format` with `.editorconfig` for style, the .NET analyzers at `latest-recommended` with nullable
+reference types and warnings as errors, Semgrep with the factory rules in `.semgrep/`, coverlet for line
+coverage (threshold 80 % of the library), gitleaks, `dotnet list package --vulnerable` and OSV-Scanner. All
+of them are driven by `dotnet run --project scripts/Check --`.
