@@ -27,9 +27,12 @@ dotnet add package Microsoft.EntityFrameworkCore.Sqlite
 ## Usage
 
 ```csharp
+using Microsoft.EntityFrameworkCore;
 using Trysac.EfcoreBulkOps;
 
-// context is a DbContext; rows is IEnumerable<Product>
+// ShopDbContext is your DbContext with DbSet<Product> Products; rows is IEnumerable<Product>
+await using var context = new ShopDbContext(
+    new DbContextOptionsBuilder<ShopDbContext>().UseSqlite("Data Source=shop.db").Options);
 BulkResult insert = await context.BulkInsertAsync(rows);
 BulkResult upsert = await context.BulkUpsertAsync(rows, o => o.MatchOn(x => x.Sku));
 // insert.RowsAffected, upsert.Inserted, upsert.Updated
@@ -61,8 +64,7 @@ Limits: graphs with children, bulk delete and copying generated keys back to the
 ## How to verify
 
 ```
-dotnet restore Library.sln --locked-mode
-dotnet test Library.sln
+dotnet run --project scripts/Check --
 ```
 
 The tests use a real SQLite database in memory with an open connection (`Data Source=:memory:`), never the EF in-memory provider. SQLite runs for real; SQL Server and PostgreSQL are checked by the SQL text and the column mapping only, because no server is available in the test environment. No test touches the network.
