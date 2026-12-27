@@ -57,20 +57,21 @@ public static class DbContextBulkExtensions
             throw new InvalidOperationException($"Entity type '{typeof(TEntity).Name}' is not part of the model.");
         }
 
-        // If MatchOn is null or empty, default to primary key.
-        if (options.MatchOn == null || options.MatchOn.Count == 0)
+        // If MatchOn is null or empty, default to primary key. The caller's options are never mutated.
+        var matchOn = options.MatchOn;
+        if (matchOn == null || matchOn.Count == 0)
         {
             var pk = entityType.FindPrimaryKey();
             if (pk == null)
             {
                 throw new InvalidOperationException($"Entity type '{entityType.Name}' has no primary key; specify MatchOn.");
             }
-            options.MatchOn = pk.Properties.Select(p => p.Name).ToArray();
+            matchOn = pk.Properties.Select(p => p.Name).ToArray();
         }
 
         var strategy = BulkStrategyResolver.Resolve(context);
         var materialized = entities as ICollection<TEntity> ?? entities.ToList();
-        ValidateNoDuplicateKeys(entityType, materialized, options.MatchOn!);
+        ValidateNoDuplicateKeys(entityType, materialized, matchOn);
         return strategy.UpsertAsync(context, entityType, materialized.Cast<object>(), options, cancellationToken);
     }
 
