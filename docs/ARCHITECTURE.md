@@ -1,31 +1,51 @@
 # Architecture
 
-## Purpose
+`Trysac.EfcoreBulkOps` is a small library that adds `BulkInsertAsync` and `BulkUpsertAsync` extension
+methods to `DbContext`. It reads the EF Core model instead of re-declaring the column mapping, so store
+column names, value converters, shadow properties and owned columns of the same table are written exactly
+as the model defines them.
 
-`Trysac.EfcoreBulkOps` is a small, dependency-free .NET library: Bulk insert and upsert for EF Core with SqlBulkCopy, PostgreSQL COPY and a portable SQL path, using the mapping of the model
+## Public API
 
-## Shape
+| Type | Role |
+|---|---|
+| `DbContextBulkExtensions` | `BulkInsertAsync`, `BulkUpsertAsync` and `GetBulkStrategy`. |
+| `BulkOptions` / `BulkOptionsBuilder<TEntity>` | `BatchSize` (default 1000, must be greater than zero) and `MatchOn`. |
+| `BulkResult` | `RowsAffected`, `Inserted` and `Updated` counts. |
+| `IBulkStrategy` | `BuildSql`, `InsertAsync` and `UpsertAsync` for one provider. |
+| `BulkOperationException` / `DuplicateKeyException` | Failures with a machine-readable `Code`. |
 
-```text
-caller code --> namespace Trysac.EfcoreBulkOps (src/)
-                    |
-                    +-- static classes with pure functions; no I/O, no global mutable state
-                    +-- internal helpers (optional)
-```
+## Model mapping
 
-- **Public API**: every `public` type and member of the assembly. `internal` types may change
-  without a major version.
-- **Errors**: invalid input throws an `ArgumentException` subclass of the library (such as
-  `BlankInputException`) documented with `<exception>`; null arguments throw
-  `ArgumentNullException`. The library never writes to the console or exits.
-- **Side effects**: none. If a feature needs I/O, accept a `Stream`, a `TextReader` or a small
-  interface instead of opening resources, and record the choice in an ADR.
+`Internal.ColumnCollector` walks `IEntityType.GetProperties()` and the navigations to owned types, asking
+each property for its column name with `GetColumnName(StoreObjectIdentifier.Table(table, schema))`. Every
+column keeps its `IProperty`, its compiled `IClrPropertyGetter` and its optional `ValueConverter`.
+`ValueExtractor` reads the CLR value and converts it to the provider value when a converter exists.
+Empty `MatchOn` falls back to the primary key.
 
-## Quality contract
+## Strategies
 
-`scripts/Check/` is the single definition of the gates; `fabrica.json` tells the factory and CI how
-to run it. See [TESTING.md](TESTING.md).
+- `SqliteBulkStrategy` — portable SQL path: batched parameterised `INSERT ... VALUES (...)` statements for
+  inserts, and a per-row existence check plus `UPDATE` or `INSERT ... ON CONFLICT DO UPDATE` for upserts.
+- `SqlServerBulkStrategy` — `SqlBulkCopy` into `#staging`, then `INSERT ... SELECT` or `MERGE INTO ...
+  USING #staging` with `OUTPUT $action` to count inserts and updates.
+- `NpgsqlBulkStrategy` — `CREATE TEMP TABLE staging`, `COPY ... FROM STDIN (FORMAT BINARY)` into it, then
+  `INSERT ... SELECT ... ON CONFLICT (...) DO UPDATE SET ...`.
 
-## Decisions
+`BulkStrategyResolver` maps `Database.ProviderName` to a strategy and throws
+`NotSupportedException("no bulk strategy for provider '<name>'")` for anything else.
 
-Architecture decisions are recorded in [decisions/](decisions/) as numbered ADRs.
+## Identifiers, values and transactions
+
+Identifiers are always delimited by the provider's `ISqlGenerationHelper.DelimitIdentifier`, so a column
+named `order` is quoted and a name containing a quote is escaped. Values never appear in the SQL text: they
+are always sent as parameters (SQLite, SQL Server) or as binary COPY values (PostgreSQL). Every command
+uses the `DbTransaction` of `Database.CurrentTransaction`, so the bulk work joins the caller's transaction
+and a rollback discards it.
+
+`DbContextBulkExtensions` validates the options and rejects duplicate match keys inside one batch with
+`DuplicateKeyException` before any statement is sent.
+
+## Out of scope
+
+Graphs with children, bulk delete, and copying generated keys back to the entities.
