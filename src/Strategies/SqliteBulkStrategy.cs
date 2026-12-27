@@ -8,6 +8,9 @@ namespace Trysac.EfcoreBulkOps.Strategies;
 
 internal sealed class SqliteBulkStrategy : IBulkStrategy
 {
+    // SQLite's default SQLITE_MAX_VARIABLE_NUMBER (32766) caps the parameters of one statement.
+    private const int MaxParametersPerStatement = 32766;
+
     private readonly ISqlGenerationHelper _sqlGenerationHelper;
 
     public SqliteBulkStrategy(ISqlGenerationHelper sqlGenerationHelper)
@@ -42,12 +45,18 @@ ON CONFLICT ({conflictTarget}) DO UPDATE SET {updateSet};";
         var schema = entityType.GetSchema();
         var columns = ColumnCollector.CollectColumns(entityType, tableName, schema);
 
+        if (columns.Count > MaxParametersPerStatement)
+        {
+            throw new BulkOperationException($"Entity type '{entityType.Name}' has {columns.Count} columns; SQLite allows at most {MaxParametersPerStatement} parameters per statement.", "too_many_columns");
+        }
+
+        var rowsPerStatement = Math.Max(1, Math.Min(options.BatchSize, MaxParametersPerStatement / columns.Count));
         long totalAffected = 0;
         var batch = new List<object>();
         foreach (var entity in entities)
         {
             batch.Add(entity);
-            if (batch.Count >= options.BatchSize)
+            if (batch.Count >= rowsPerStatement)
             {
                 totalAffected += await ExecuteBatchInsertAsync(connection, transaction, tableName, schema, columns, batch, cancellationToken);
                 batch.Clear();

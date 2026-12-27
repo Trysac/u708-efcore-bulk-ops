@@ -6,7 +6,7 @@ Bulk insert and upsert for EF Core with SqlBulkCopy, PostgreSQL COPY and a porta
 
 ## Why not `SaveChanges`
 
-`SaveChanges` sends one `INSERT`/`UPDATE` per row and tracks every entity. `BulkInsertAsync` and `BulkUpsertAsync` send the rows in batches through the provider path (batched parameterised `INSERT`, `SqlBulkCopy` into a `#staging` table, or binary `COPY` into a temporary table) and return only the counts. They do not use the change tracker and do not copy generated keys back to the entities; use `SaveChanges` when you need either of those.
+`SaveChanges` sends one `INSERT`/`UPDATE` per row and tracks every entity. `BulkInsertAsync` sends the rows in batches through the provider path (batched parameterised `INSERT` on SQLite, `SqlBulkCopy` into a `#staging` table on SQL Server, or binary `COPY` into a temporary table on PostgreSQL), and `BulkUpsertAsync` uses the same staging or copy path on SQL Server and PostgreSQL. On SQLite, `BulkUpsertAsync` runs one `SELECT`, then one `INSERT` or `UPDATE`, per row. Both return only the counts. They do not use the change tracker and do not copy generated keys back to the entities; use `SaveChanges` when you need either of those.
 
 ## Installation
 
@@ -50,6 +50,7 @@ BulkResult upsert = await context.BulkUpsertAsync(rows, o => o.MatchOn(x => x.Sk
 Options and errors:
 
 - `BatchSize` of 0 throws `ArgumentOutOfRangeException`.
+- On SQLite a statement takes at most 32766 parameters, so `BulkInsertAsync` writes `min(BatchSize, 32766 / column count)` rows per statement (at least one). An entity with more than 32766 columns throws `BulkOperationException` with code `too_many_columns`.
 - `MatchOn` selects the key columns; when it is not set, the upsert matches on the primary key.
 - Two rows with the same match key in one call throw `DuplicateKeyException` before any statement is sent.
 - An unknown `Database.ProviderName` throws `NotSupportedException` with the message `no bulk strategy for provider '<name>'`.
